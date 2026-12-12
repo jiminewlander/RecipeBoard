@@ -6,9 +6,9 @@ A public static app with a separate cookbook in each browser profile. No sign-in
 
 ## Saving recipes
 
-In Add recipe, paste a public recipe URL and choose Import. RecipeBoard reads Schema.org Recipe JSON-LD. Most publishers restrict cross-origin requests. If blocked, expand the import help, drag Clip recipe to your desktop bookmarks bar, visit the original page and click that bookmark. Return here, paste the copied structured data and select Extract recipe. Some pages block bookmarks or lack structured data. You can always type ingredients and steps on separate lines.
+In Add recipe, paste a public recipe URL and choose Import. RecipeBoard tries Schema.org Recipe JSON-LD, embedded recipe cards and then the publisher’s public WordPress posts endpoint using the URL slug. No third party proxy is used. Check the title and quantities before saving. Most publishers restrict cross-origin requests. If blocked, expand the import help, drag Clip recipe to your desktop bookmarks bar, visit the original page and click that bookmark. Return here, paste the copied structured data and select Extract recipe. Some pages block bookmarks or lack structured data. You can always type ingredients and steps on separate lines.
 
-Review before saving. Photo downloads require permission from the image host. Alternatively choose a local image. Photos are saved as resized JPEGs. Saved instructions and ingredients stay fixed. Open a card to check ingredients, set a star rating (click the same rating to clear), add notes or favorite it. Save changes before closing.
+Review before saving. Photo downloads require permission from the image host. Alternatively choose a local image. Photos are saved as resized JPEGs. Saved instructions and ingredients stay fixed. Open a card to add, replace or remove a local photo, check ingredients, set a star rating (click the same rating to clear), add notes or favorite it. Save changes before closing.
 
 ## Backups and iPhone
 

@@ -42,6 +42,70 @@ async function boot() {
   assert.match($(".card").textContent, /★★★★★/);
   $(".card").click();
   assert.equal($("textarea").value, "Great");
+  const win = $("#newPhoto").ownerDocument.defaultView;
+  win.createImageBitmap = async (file) => ({
+    width: 10,
+    height: 10,
+    close() {},
+  });
+  win.HTMLCanvasElement.prototype.getContext = () => ({ drawImage() {} });
+  let data = "AAAA";
+  win.HTMLCanvasElement.prototype.toDataURL = () =>
+    "data:image/jpeg;base64," + data;
+  for (const value of ["AAAA", "BBBB", ""]) {
+    data = value;
+    if (value) await $("#newPhoto").onchange.call(null); // no selection
+    if (value) {
+      Object.defineProperty($("#newPhoto"), "files", { value: [{}] });
+      await $("#newPhoto").onchange();
+    } else $("#clearPhoto").click();
+    $("#update").click();
+    await wait();
+    $(".card").click();
+    assert.equal($("#savedPhoto").hidden, !value);
+    if (value) assert.ok($("#savedPhoto").src.endsWith(value));
+    assert.equal($("textarea").value, "Great");
+    assert.match($(".card").textContent, /★★★★★/);
+  }
+  $("#close").click();
+  $("#add").click();
+  const calls = [];
+  win.fetch = async (url) => {
+    calls.push(url);
+    if (calls.length === 1) throw TypeError("CORS");
+    if (calls.length === 2)
+      return {
+        ok: true,
+        text: async () =>
+          process.env.RB_FIXTURE
+            ? fs.readFileSync(process.env.RB_FIXTURE, "utf8")
+            : JSON.stringify([
+                {
+                  content: {
+                    rendered:
+                      '<div class="wprm-recipe-container"><h2 class="wprm-recipe-name">Mexican Picadillo</h2><li class="wprm-recipe-ingredient">1 onion</li><div class="wprm-recipe-instruction-text">Chop</div></div>',
+                  },
+                },
+              ]),
+      };
+    return { ok: true, blob: async () => ({}) };
+  };
+  $("#url").value =
+    "https://www.deliciouslyseasoned.com/mexican-picadillo/#recipe";
+  $("#pull button").click();
+  await wait();
+  assert.equal(
+    calls[1],
+    "https://www.deliciouslyseasoned.com/wp-json/wp/v2/posts?slug=mexican-picadillo&_fields=title,content",
+  );
+  assert.equal($("#title").value, "Mexican Picadillo");
+  if (process.env.RB_FIXTURE) {
+    assert.equal($("#ingredients").value.split("\n").length, 11);
+    assert.equal($("#steps").value.split("\n").length, 8);
+    assert.equal($("#preview").hidden, false);
+    console.log("Picadillo: 11 ingredients, 8 steps, photo URL", calls[2]);
+  }
+  $("#close").click();
   $("#backup").click();
   const input = $("article input");
   await input.onchange({

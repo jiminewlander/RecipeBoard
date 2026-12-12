@@ -90,7 +90,10 @@ function view(r) {
     "<h2>" +
       esc(r.title) +
       "</h2>" +
-      (r.photo ? '<img alt="" src="' + esc(r.photo) + '">' : "") +
+      `<img id="savedPhoto" alt="Recipe photo" ${r.photo ? 'src="' + esc(r.photo) + '"' : "hidden"}>
+      <label><span id="photoLabel">${r.photo ? "Replace" : "Add"} photo</span><input id="newPhoto" type="file" accept="image/*"></label>
+      <button id="clearPhoto" ${r.photo ? "" : "hidden"}>Remove photo</button>
+      <p role="status" id="photoStatus"></p>` +
       (r.url
         ? '<a target="_blank" rel="noopener" href="' +
           esc(r.url) +
@@ -104,7 +107,36 @@ function view(r) {
       r.steps.map((x) => "<li>" + esc(x) + "</li>").join("") +
       '</ol><h3>My rating</h3><div class="stars"></div><label><input id="fav" type="checkbox"> Favorite</label><label>My notes<textarea></textarea></label><button class="green" id="update">Save changes</button> <button id="remove">Delete</button>',
   );
-  let rating = r.rating;
+  let rating = r.rating,
+    currentPhoto = r.photo;
+  const picker = $("#newPhoto"),
+    image = $("#savedPhoto"),
+    clear = $("#clearPhoto"),
+    message = $("#photoStatus"),
+    save = $("#update"),
+    photoLabel = $("#photoLabel");
+  function changePhoto(src) {
+    currentPhoto = src;
+    if (src) image.src = src;
+    else image.removeAttribute("src");
+    image.hidden = clear.hidden = !src;
+    photoLabel.textContent = src ? "Replace photo" : "Add photo";
+    message.textContent = "Select Save changes to keep this change.";
+  }
+  clear.onclick = () => changePhoto("");
+  picker.onchange = async () => {
+    if (!picker.files.length) return;
+    picker.disabled = clear.disabled = save.disabled = true;
+    message.textContent = "Preparing photo…";
+    try {
+      changePhoto(await photo(picker.files[0]));
+    } catch {
+      message.textContent = "Could not read this image. Try a JPEG or PNG.";
+    } finally {
+      picker.value = "";
+      picker.disabled = clear.disabled = save.disabled = false;
+    }
+  };
   function stars() {
     $("article .stars").replaceChildren();
     for (let i = 1; i <= 5; i++) {
@@ -127,6 +159,7 @@ function view(r) {
         x === r
           ? {
               ...r,
+              photo: currentPhoto,
               rating,
               notes: $("textarea").value,
               favorite: $("#fav").checked,
@@ -154,13 +187,14 @@ function clip() {
 }
 function extract(raw) {
   const template = document.createElement("template");
-  let blocks, source;
+  let blocks, source, page;
   try {
     const json = JSON.parse(raw);
     blocks = json.blocks || [raw];
     source = json.source;
   } catch {
     template.innerHTML = raw;
+    page = template.content.cloneNode(true);
     blocks = Array.from(
       template.content.querySelectorAll('script[type="application/ld+json"]'),
       (s) => s.textContent,
@@ -182,7 +216,8 @@ function extract(raw) {
     } catch {
       continue;
     }
-    if (!r) continue;
+    if (!r?.name || !r.recipeIngredient?.length || !r.recipeInstructions)
+      continue;
     const clean = (x) => {
       template.innerHTML = String(x);
       return template.content.textContent.trim();
@@ -194,15 +229,69 @@ function extract(raw) {
           ? steps(x.itemListElement)
           : clean(x?.text || x?.name || x || "").split(/\n+/);
     const image = [r.image].flat()[0];
-    return {
+    const result = {
       title: clean(r.name || ""),
       ingredients: [r.recipeIngredient || []].flat().map(clean),
       steps: steps(r.recipeInstructions),
       image: image?.url || image,
       source,
     };
+    if (result.ingredients.some(Boolean) && result.steps.some(Boolean))
+      return result;
+  }
+  for (const card of page?.querySelectorAll(
+    '.wprm-recipe-container, [itemtype$="/Recipe"]',
+  ) || []) {
+    const text = (node) => node?.textContent.replace(/\s+/g, " ").trim();
+    const lines = (selector) =>
+      Array.from(card.querySelectorAll(selector), text).filter(Boolean);
+    const title = text(
+      card.querySelector('.wprm-recipe-name,[itemprop="name"]'),
+    );
+    const ingredients = lines(
+      '.wprm-recipe-ingredient,[itemprop="recipeIngredient"]',
+    );
+    const steps = lines(
+      '.wprm-recipe-instruction-text,[itemprop="recipeInstructions"]',
+    );
+    const img = card.querySelector(
+      '.wprm-recipe-image img,img[itemprop="image"]',
+    );
+    if (title && ingredients.length && steps.length)
+      return {
+        title,
+        ingredients,
+        steps,
+        image: img?.getAttribute("data-src") || img?.getAttribute("src"),
+      };
   }
   throw Error("No structured recipe found.");
+}
+async function importRecipe(input, status) {
+  const url = new URL(input);
+  url.hash = "";
+  const read = async (link) => {
+    const res = await fetch(link.href, {
+      credentials: "omit",
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!res.ok) throw Error();
+    return res.text();
+  };
+  try {
+    return extract(await read(url));
+  } catch {
+    const slug = url.pathname.split("/").filter(Boolean).pop();
+    if (!slug) throw Error();
+    status.textContent = "Trying the publisher’s WordPress recipe card…";
+    const api = new URL("/wp-json/wp/v2/posts", url);
+    api.search =
+      "?slug=" +
+      encodeURIComponent(decodeURIComponent(slug)) +
+      "&_fields=title,content";
+    const [post] = JSON.parse(await read(api));
+    return extract(post.content.rendered);
+  }
 }
 async function photo(blob) {
   const img = await createImageBitmap(blob),
@@ -225,25 +314,21 @@ function editor() {
     preview.src = src;
     preview.hidden = false;
   }
+  const controls = [$("#pull button"), $("#parse"), url];
   async function load(direct) {
+    controls.forEach((el) => (el.disabled = true));
     status.textContent = "Reading recipe…";
     try {
-      let raw = $("#raw").value;
-      if (direct) {
-        if (!web(url.value)) throw Error();
-        const res = await fetch(url.value, {
-          credentials: "omit",
-          signal: AbortSignal.timeout(12000),
-        });
-        if (!res.ok) throw Error();
-        raw = await res.text();
-      }
-      const r = extract(raw);
+      if (direct && !web(url.value)) throw Error();
+      const r = direct
+        ? await importRecipe(url.value, status)
+        : extract($("#raw").value);
+      if (!status.isConnected) return;
       if (web(r.source)) url.value = r.source;
       $("#title").value = r.title;
       $("#ingredients").value = r.ingredients.join("\n");
       $("#steps").value = r.steps.join("\n");
-      preview.hidden = true;
+      if (!file.files.length) preview.hidden = true;
       status.textContent = "Review the recipe before saving.";
       if (r.image && !file.files.length)
         try {
@@ -262,7 +347,9 @@ function editor() {
     } catch {
       status.textContent =
         "Could not read this page. Try Clip recipe or enter it manually.";
-      $("details").open = true;
+      if (status.isConnected) $("details").open = true;
+    } finally {
+      controls.forEach((el) => (el.disabled = false));
     }
   }
   $("#pull").onsubmit = (e) => {
