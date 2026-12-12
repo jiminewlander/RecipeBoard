@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  />
+  <meta name="referrer" content="no-referrer" /><title>
+    RecipeBoard • My kitchen
+  </title>
+  <link rel="stylesheet" href="style.css" />
+  <header>
+    <strong><b>✳</b> RecipeBoard</strong><button id="backup">Backups</button
+    ><button class="green" id="add">＋ Add recipe</button>
+  </header>
+  <main>
+    <small>MY KITCHEN</small>
+    <h1>Recipe board</h1>
+    <nav>
+      <button class="on">All recipes</button><button>Favorites</button
+      ><button>To try</button
+      ><input
+        id="search"
+        type="search"
+        placeholder="Search recipes or ingredients"
+        aria-label="Search"
+      />
+    </nav>
+    <section id="grid"></section>
+    <footer>
+      Saved in this browser · Export a backup before clearing site data or
+      switching devices.
+    </footer>
+  </main>
+  <dialog>
+    <button id="close" aria-label="Close">×</button>
+    <article></article>
+  </dialog>
+  <template id="editor"
+    ><h2>Add a recipe</h2>
+    <form id="pull">
+      <label
+        >Recipe URL<input
+          type="url"
+          id="url"
+          placeholder="https://…"
+          required /></label
+      ><button class="green">Import</button>
+    </form>
+    <p id="status" role="status"></p>
+    <details>
+      <summary>Site blocking imports? Save from the page</summary>
+      <p>
+        Drag <a id="clip">Clip recipe</a> to your bookmarks bar. Open the
+        recipe, click that bookmark, then paste the copied data below. You can
+        also paste the page source.
+      </p>
+      <textarea id="raw" aria-label="Page data"></textarea
+      ><button id="parse">Extract recipe</button>
+    </details>
+    <form id="save">
+      <label>Title<input id="title" required /></label>
+      <label
+        >Ingredients · one per line<textarea
+          id="ingredients"
+          required
+        ></textarea>
+      </label>
+      <label
+        >Directions · one step per line<textarea id="steps" required></textarea>
+      </label>
+      <label>Photo<input type="file" id="file" accept="image/*" /></label
+      ><img id="preview" hidden alt="Recipe preview" />
+      <label>My notes<textarea id="notes"></textarea></label
+      ><button class="green">Save recipe</button>
+    </form></template
+  >
+  <script src="app.js"></script>
+</html>
