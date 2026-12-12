@@ -20,6 +20,12 @@ openDB.onsuccess = () => {
   read.onsuccess = () => {
     recipes = read.result || [];
     render();
+    const link = new URLSearchParams(location.hash.slice(1)).get("import");
+    if (web(link)) {
+      editor();
+      $("#url").value = link;
+      history.replaceState(null, "", location.pathname + location.search);
+    }
   };
 };
 function commit(list) {
@@ -190,6 +196,8 @@ function extract(raw) {
   let blocks, source, page;
   try {
     const json = JSON.parse(raw);
+    if (typeof json?.[0]?.content?.rendered === "string")
+      return extract(json[0].content.rendered);
     blocks = json.blocks || [raw];
     source = json.source;
   } catch {
@@ -270,28 +278,63 @@ function extract(raw) {
 async function importRecipe(input, status) {
   const url = new URL(input);
   url.hash = "";
-  const read = async (link) => {
-    const res = await fetch(link.href, {
-      credentials: "omit",
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) throw Error();
-    return res.text();
-  };
-  try {
-    return extract(await read(url));
-  } catch {
-    const slug = url.pathname.split("/").filter(Boolean).pop();
-    if (!slug) throw Error();
-    status.textContent = "Trying the publisher’s WordPress recipe card…";
-    const api = new URL("/wp-json/wp/v2/posts", url);
-    api.search =
-      "?slug=" +
-      encodeURIComponent(decodeURIComponent(slug)) +
-      "&_fields=title,content";
-    const [post] = JSON.parse(await read(api));
-    return extract(post.content.rendered);
+  const slug = url.pathname.split("/").filter(Boolean).pop();
+  const routes = [url];
+  const fallback = $("#fallback");
+  fallback.hidden = true;
+  if (slug) {
+    const key = encodeURIComponent(decodeURIComponent(slug));
+    routes.push(
+      new URL(
+        "/wp-json/wp/v2/posts?slug=" + key + "&_fields=title,content",
+        url,
+      ),
+      new URL(
+        "/?rest_route=/wp/v2/posts&slug=" + key + "&_fields=content",
+        url,
+      ),
+    );
+    fallback.querySelector("a").href = routes[2].href;
   }
+  const results = [];
+  for (const [i, link] of routes.entries()) {
+    if (!status.isConnected) throw Error();
+    status.textContent = [
+      "Reading recipe…",
+      "Checking WordPress…",
+      "Checking alternate WordPress route…",
+    ][i];
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 10000);
+    try {
+      const res = await fetch(link.href, {
+        credentials: "omit",
+        signal: controller.signal,
+      });
+      if (!res.ok) {
+        results.push("HTTP " + res.status);
+        continue;
+      }
+      const raw = await res.text();
+      try {
+        return extract(raw);
+      } catch {
+        results.push("no recipe found");
+      }
+    } catch {
+      results.push(
+        controller.signal.aborted ? "timed out" : "request blocked or offline",
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  fallback.hidden = !slug;
+  throw Error(
+    results
+      .map((v, i) => ["Page", "WordPress", "Alternate"][i] + ": " + v)
+      .join(" · "),
+  );
 }
 async function photo(blob) {
   const img = await createImageBitmap(blob),
@@ -344,9 +387,10 @@ function editor() {
           status.textContent +=
             " Photo unavailable. Choose a local photo if desired.";
         }
-    } catch {
-      status.textContent =
-        "Could not read this page. Try Clip recipe or enter it manually.";
+    } catch (err) {
+      status.textContent = direct
+        ? "Import failed. " + (err.message || "Check the URL.")
+        : "No recipe found in the pasted data. Try Clip recipe.";
       if (status.isConnected) $("details").open = true;
     } finally {
       controls.forEach((el) => (el.disabled = false));

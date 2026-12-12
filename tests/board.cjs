@@ -3,9 +3,9 @@ const { JSDOM } = require("jsdom"),
   assert = require("node:assert/strict");
 const { indexedDB } = require("fake-indexeddb");
 const wait = () => new Promise((r) => setTimeout(r, 50));
-async function boot() {
+async function boot(hash = "") {
   const w = new JSDOM(fs.readFileSync("docs/index.html", "utf8"), {
-    url: "https://example.org/",
+    url: "https://example.org/" + hash,
     runScripts: "outside-only",
   }).window;
   Object.assign(w, {
@@ -135,5 +135,47 @@ async function boot() {
   });
   await wait();
   assert.match($(".card").textContent, /Soup/);
+  $ = await boot(
+    "#import=https%3A%2F%2Fwww.deliciouslyseasoned.com%2Fmexican-picadillo%2F%23recipe",
+  );
+  assert.equal(
+    $("#url").value,
+    "https://www.deliciouslyseasoned.com/mexican-picadillo/#recipe",
+  );
+  const browser = $("#url").ownerDocument.defaultView;
+  const alt = process.env.RB_ALT
+    ? fs.readFileSync(process.env.RB_ALT, "utf8")
+    : JSON.stringify([
+        {
+          content: {
+            rendered:
+              '<script type="application/ld+json">{"@type":"Recipe","name":"Mexican Picadillo","recipeIngredient":["salt"],"recipeInstructions":["Mix"]}</script>',
+          },
+        },
+      ]);
+  browser.fetch = async (url) => {
+    if (String(url).includes("?rest_route="))
+      return { ok: true, text: async () => alt };
+    throw TypeError("blocked");
+  };
+  $("#pull button").click();
+  await wait();
+  assert.equal($("#title").value, "Mexican Picadillo");
+  if (process.env.RB_ALT) {
+    assert.equal($("#ingredients").value.split("\n").length, 11);
+    assert.equal($("#steps").value.split("\n").length, 8);
+  }
+  browser.fetch = async () => {
+    throw TypeError("blocked");
+  };
+  $("#pull button").click();
+  await wait();
+  assert.equal($("#fallback").hidden, false);
+  assert.match($("#status").textContent, /Alternate/);
+  $("#title").value = "";
+  $("#raw").value = alt;
+  $("#parse").click();
+  await wait();
+  assert.equal($("#title").value, "Mexican Picadillo");
   console.log("Import, rating, notes, reload and restore passed");
 })();

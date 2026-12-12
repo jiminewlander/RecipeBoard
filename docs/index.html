@@ -37,6 +37,7 @@
   </dialog>
   <template id="editor"
     ><h2>Add a recipe</h2>
+    <small>Importer v3</small>
     <form id="pull">
       <label
         >Recipe URL<input
@@ -48,7 +49,12 @@
     </form>
     <p id="status" role="status"></p>
     <details>
-      <summary>Site blocking imports? Save from the page</summary>
+      <summary>More import options</summary>
+      <p id="fallback" hidden>
+        <a target="_blank" rel="noopener noreferrer">Open publisher data ↗</a>.
+        If you see recipe data, copy the entire page and paste below, then
+        select Extract recipe.
+      </p>
       <p>
         Drag <a id="clip">Clip recipe</a> to your bookmarks bar. Open the
         recipe, click that bookmark, then paste the copied data below. You can
@@ -74,5 +80,5 @@
       ><button class="green">Save recipe</button>
     </form></template
   >
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </html>
