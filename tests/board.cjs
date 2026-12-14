@@ -197,5 +197,35 @@ async function boot(hash = "") {
     }
     assert.match($(".card").textContent, /Soup/);
   }
+  $("#url").value = "https://www.instagram.com/share/example";
+  let attempts = 0;
+  browser.fetch = async () => {
+    attempts++;
+    throw Error();
+  };
+  $("#pull button").click();
+  await wait();
+  assert.equal(attempts, 1);
+  assert.equal($("#social").open, true);
+  $("#caption").value =
+    "Rice\nIngredients:\nFor rice:\n• 1 cup rice\u2028Water\nMethod:\n1. Cook\n2. Rest\n#food";
+  $("#readCaption").click();
+  assert.equal($("#title").value, "Rice");
+  assert.equal($("#steps").value, "Cook\nRest");
+  assert.equal($("#ingredients").value, "For rice:\n1 cup rice\nWater");
+  assert.equal($("#url").value, "https://www.instagram.com/share/example");
+  $("#caption").value = "Missing steps";
+  $("#readCaption").click();
+  assert.equal($("#title").value, "Rice");
+  if (process.env.REEL) {
+    const raw = fs.readFileSync(process.env.REEL, "utf8");
+    await $("#recipeFile").onchange({
+      target: { files: [{ text: async () => raw }] },
+    });
+    assert.equal($("#title").value, "Buttermilk chicken tenders");
+    assert.equal($("#ingredients").value.split("\n").length, 33);
+    assert.equal($("#steps").value.split("\n").length, 6);
+    console.log("Reel passed");
+  }
   console.log("Import, rating, notes, reload and restore passed");
 })();

@@ -37,7 +37,7 @@
   </dialog>
   <template id="editor"
     ><h2>Add a recipe</h2>
-    <small>Importer v4</small>
+    <small>Importer v5</small>
     <form id="pull">
       <label
         >Recipe URL<input
@@ -47,6 +47,20 @@
           required /></label
       ><button class="green">Import</button>
     </form>
+    <details id="social">
+      <summary>Paste an Instagram or Reel caption</summary>
+      <p>
+        Copy the caption, including the title, Ingredients and Method headings.
+        Use one line per ingredient or step. The URL above is optional.
+      </p>
+      <textarea
+        id="caption"
+        aria-label="Recipe caption"
+        rows="7"
+        placeholder="Paste caption here…"
+      ></textarea>
+      <button id="readCaption" class="green">Extract caption</button>
+    </details>
     <p id="status" role="status"></p>
     <label
       >Import one recipe from a file
@@ -60,7 +74,7 @@
       Ctrl+S). Choose the HTML file here, or use a single Recipe JSON file.
       Review before saving.
     </p>
-    <details>
+    <details id="more">
       <summary>More import options</summary>
       <p id="fallback" hidden>
         <a target="_blank" rel="noopener noreferrer">Open publisher data ↗</a>.
@@ -92,5 +106,5 @@
       ><button class="green">Save recipe</button>
     </form></template
   >
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </html>

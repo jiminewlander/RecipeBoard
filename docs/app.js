@@ -59,7 +59,7 @@ function render() {
         : "<i>" + esc(r.title[0]) + "</i>") +
       "<div><small>" +
       (r.favorite ? "♥ · " : "") +
-      r.ingredients.length +
+      r.ingredients.filter((x) => !x.endsWith(":")).length +
       " INGREDIENTS</small><h3>" +
       esc(r.title) +
       '</h3><span class="stars">' +
@@ -107,7 +107,11 @@ function view(r) {
         : "") +
       "<h3>Ingredients</h3>" +
       r.ingredients
-        .map((x) => '<label><input type="checkbox"> ' + esc(x) + "</label>")
+        .map((x) =>
+          x.endsWith(":")
+            ? "<h4>" + esc(x) + "</h4>"
+            : '<label><input type="checkbox"> ' + esc(x) + "</label>",
+        )
         .join("") +
       "<h3>Directions</h3><ol>" +
       r.steps.map((x) => "<li>" + esc(x) + "</li>").join("") +
@@ -191,6 +195,52 @@ function clip() {
     () => prompt("Copy this recipe data", data),
   );
 }
+function instagram(link) {
+  try {
+    return /(^|\.)instagram\.com$/i.test(new URL(link).hostname);
+  } catch {
+    return false;
+  }
+}
+function parseCaption(text, source) {
+  const lines = text
+    .replace(/^.*?\bcomments?\s*[-–].*?:\s*["“]?/i, "")
+    .split(/[\r\n\u2028\u2029]+/)
+    .map((x) => x.trim().replace(/^[-•▪*]\s*/, ""))
+    .filter(Boolean);
+  const start = lines.findIndex((x) =>
+    /^(?:ingredients?|what you(?:’|')ll need)\s*:?$/i.test(x),
+  );
+  const end = lines.findIndex(
+    (x, i) =>
+      i > start &&
+      /^(?:directions|method|instructions|steps|preparation|how to make it)\s*:?$/i.test(
+        x,
+      ),
+  );
+  if (start < 0 || end <= start + 1)
+    throw Error(
+      "Include separate Ingredients and Method headings, each on its own line.",
+    );
+  const ingredients = lines.slice(start + 1, end);
+  const steps = [];
+  for (const line of lines.slice(end + 1)) {
+    if (/^(?:#|@|follow\b|save this\b)/i.test(line)) break;
+    const step = line
+      .replace(/^(?:step\s*)?\d+[.):]\s*/i, "")
+      .replace(/["”]\.?$/, "")
+      .trim();
+    if (step) steps.push(step);
+  }
+  if (!steps.length)
+    throw Error("Include the cooking directions below Method.");
+  return {
+    title: lines.slice(0, start).find((x) => !x.startsWith("@")) || "",
+    ingredients,
+    steps,
+    source,
+  };
+}
 function extract(raw) {
   const template = document.createElement("template");
   let blocks, source, page;
@@ -204,6 +254,20 @@ function extract(raw) {
     template.innerHTML = raw;
     page = template.content.cloneNode(true);
     source = page.querySelector('link[rel="canonical"]')?.getAttribute("href");
+    const caption = page
+      .querySelector('meta[name="description"]')
+      ?.getAttribute("content");
+    if (caption && /ingredients/i.test(caption)) {
+      try {
+        return parseCaption(
+          caption,
+          source ||
+            page
+              .querySelector('meta[property="og:url"]')
+              ?.getAttribute("content"),
+        );
+      } catch {}
+    }
     blocks = Array.from(
       template.content.querySelectorAll('script[type="application/ld+json"]'),
       (s) => s.textContent,
@@ -305,7 +369,7 @@ async function importRecipe(input, status) {
   const routes = [url];
   const fallback = $("#fallback");
   fallback.hidden = true;
-  if (slug && !/(^|\.)delish\.com$/i.test(url.hostname)) {
+  if (slug && !instagram(input) && !/(^|\.)delish\.com$/i.test(url.hostname)) {
     const key = encodeURIComponent(decodeURIComponent(slug));
     routes.push(
       new URL(
@@ -380,15 +444,29 @@ function editor() {
     preview.src = src;
     preview.hidden = false;
   }
-  const controls = [$("#pull button"), $("#parse"), url, $("#recipeFile")];
-  async function load(direct, localFile) {
+  const social = $("#social"),
+    caption = $("#caption");
+  url.oninput = () => {
+    if (instagram(url.value)) social.open = true;
+  };
+  $("#readCaption").onclick = () => load(false, null, true);
+  const controls = [
+    $("#readCaption"),
+    $("#pull button"),
+    $("#parse"),
+    url,
+    $("#recipeFile"),
+  ];
+  async function load(direct, localFile, fromCaption = false) {
     controls.forEach((el) => (el.disabled = true));
     status.textContent = "Reading recipe…";
     try {
       if (direct && !web(url.value)) throw Error();
-      const r = direct
-        ? await importRecipe(url.value, status)
-        : extract(localFile ? await localFile.text() : $("#raw").value);
+      const r = fromCaption
+        ? parseCaption(caption.value, url.value)
+        : direct
+          ? await importRecipe(url.value, status)
+          : extract(localFile ? await localFile.text() : $("#raw").value);
       if (!status.isConnected) return;
       if (typeof r.source === "string" && web(r.source)) url.value = r.source;
       else if (localFile) url.value = "";
@@ -412,11 +490,20 @@ function editor() {
             " Photo unavailable. Choose a local photo if desired.";
         }
     } catch (err) {
+      if (!status.isConnected) return;
+      if (fromCaption || (direct && instagram(url.value))) {
+        social.open = true;
+        status.textContent = fromCaption
+          ? err.message
+          : "Instagram didn’t return a readable recipe. Copy the post caption and paste it above.";
+        caption.focus();
+        return;
+      }
       status.textContent = direct
         ? "Try a saved HTML file below. " + (err.message || "Check the URL.")
         : "No recipe found. Choose a saved HTML page or try Clip recipe.";
       if (status.isConnected)
-        $("details").open = !direct || !$("#fallback").hidden;
+        $("#more").open = !direct || !$("#fallback").hidden;
     } finally {
       controls.forEach((el) => (el.disabled = false));
     }
