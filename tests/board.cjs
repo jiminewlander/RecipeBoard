@@ -177,5 +177,25 @@ async function boot(hash = "") {
   $("#parse").click();
   await wait();
   assert.equal($("#title").value, "Mexican Picadillo");
+  const sample =
+    '<link rel="canonical" href="https://www.delish.com/example/"><h1>Spanish Rice</h1><ul class="ingredient-lists"><li>Rice</li></ul><ol class="directions"><li class="direction">Step 1Toast</li></ol>';
+  const samples = [
+    sample,
+    ...process.argv.slice(2).map((path) => fs.readFileSync(path, "utf8")),
+  ];
+  for (const raw of samples) {
+    $("#title").value = "";
+    await $("#recipeFile").onchange({
+      target: { files: [{ text: async () => raw }] },
+    });
+    assert.equal($("#title").value, "Spanish Rice");
+    assert.match($("#url").value, /www.delish.com/);
+    if (raw === sample) assert.equal($("#steps").value, "Toast");
+    else {
+      assert.equal($("#ingredients").value.split("\n").length, 13);
+      assert.equal($("#steps").value.split("\n").length, 4);
+    }
+    assert.match($(".card").textContent, /Soup/);
+  }
   console.log("Import, rating, notes, reload and restore passed");
 })();

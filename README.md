@@ -19,3 +19,5 @@ Open ios/RecipeBoard.xcodeproj in Xcode, select a signing team and unique bundle
 ## Development
 
 Serve docs with python3 -m http.server 8000 --directory docs and visit http://localhost:8000. No build required. GitHub Pages uses main /docs. For tests install jsdom and fake-indexeddb with npm install --no-save --package-lock=false jsdom fake-indexeddb and run node tests/board.cjs.
+
+For sites such as Delish that block direct imports, save the recipe page as HTML and select it under Add a recipe. RecipeBoard also accepts one Schema.org Recipe JSON file. The file is parsed locally and the browser may fetch the referenced image. Review and save to add one card. Backups are a separate feature.

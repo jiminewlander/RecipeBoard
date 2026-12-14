@@ -203,6 +203,7 @@ function extract(raw) {
   } catch {
     template.innerHTML = raw;
     page = template.content.cloneNode(true);
+    source = page.querySelector('link[rel="canonical"]')?.getAttribute("href");
     blocks = Array.from(
       template.content.querySelectorAll('script[type="application/ld+json"]'),
       (s) => s.textContent,
@@ -270,7 +271,29 @@ function extract(raw) {
         title,
         ingredients,
         steps,
+        source,
         image: img?.getAttribute("data-src") || img?.getAttribute("src"),
+      };
+  }
+  if (page) {
+    const lines = (s) =>
+      Array.from(page.querySelectorAll(s), (node) =>
+        node.textContent.replace(/\s+/g, " ").trim(),
+      ).filter(Boolean);
+    const title = lines("h1")[0],
+      ingredients = lines(".ingredient-lists li"),
+      steps = lines(".directions .direction").map((line) =>
+        line.replace(/^Step\s*\d+\s*/i, ""),
+      );
+    if (title && ingredients.length && steps.length)
+      return {
+        source,
+        title,
+        ingredients,
+        steps,
+        image: page
+          .querySelector('meta[property="og:image"]')
+          ?.getAttribute("content"),
       };
   }
   throw Error("No structured recipe found.");
@@ -282,7 +305,7 @@ async function importRecipe(input, status) {
   const routes = [url];
   const fallback = $("#fallback");
   fallback.hidden = true;
-  if (slug) {
+  if (slug && !/(^|\.)delish\.com$/i.test(url.hostname)) {
     const key = encodeURIComponent(decodeURIComponent(slug));
     routes.push(
       new URL(
@@ -329,7 +352,7 @@ async function importRecipe(input, status) {
       clearTimeout(timer);
     }
   }
-  fallback.hidden = !slug;
+  fallback.hidden = routes.length < 2;
   throw Error(
     results
       .map((v, i) => ["Page", "WordPress", "Alternate"][i] + ": " + v)
@@ -357,17 +380,18 @@ function editor() {
     preview.src = src;
     preview.hidden = false;
   }
-  const controls = [$("#pull button"), $("#parse"), url];
-  async function load(direct) {
+  const controls = [$("#pull button"), $("#parse"), url, $("#recipeFile")];
+  async function load(direct, localFile) {
     controls.forEach((el) => (el.disabled = true));
     status.textContent = "Reading recipe…";
     try {
       if (direct && !web(url.value)) throw Error();
       const r = direct
         ? await importRecipe(url.value, status)
-        : extract($("#raw").value);
+        : extract(localFile ? await localFile.text() : $("#raw").value);
       if (!status.isConnected) return;
-      if (web(r.source)) url.value = r.source;
+      if (typeof r.source === "string" && web(r.source)) url.value = r.source;
+      else if (localFile) url.value = "";
       $("#title").value = r.title;
       $("#ingredients").value = r.ingredients.join("\n");
       $("#steps").value = r.steps.join("\n");
@@ -389,9 +413,10 @@ function editor() {
         }
     } catch (err) {
       status.textContent = direct
-        ? "Import failed. " + (err.message || "Check the URL.")
-        : "No recipe found in the pasted data. Try Clip recipe.";
-      if (status.isConnected) $("details").open = true;
+        ? "Try a saved HTML file below. " + (err.message || "Check the URL.")
+        : "No recipe found. Choose a saved HTML page or try Clip recipe.";
+      if (status.isConnected)
+        $("details").open = !direct || !$("#fallback").hidden;
     } finally {
       controls.forEach((el) => (el.disabled = false));
     }
@@ -399,6 +424,17 @@ function editor() {
   $("#pull").onsubmit = (e) => {
     e.preventDefault();
     load(true);
+  };
+  $("#recipeFile").onchange = async (e) => {
+    const input = e.target,
+      selected = input.files[0];
+    if (!selected) return;
+    input.value = "";
+    if (selected.size > 15000000) {
+      status.textContent = "Choose an HTML or JSON file smaller than 15 MB.";
+      return;
+    }
+    await load(false, selected);
   };
   $("#parse").onclick = () => load(false);
   file.onchange = async () => {

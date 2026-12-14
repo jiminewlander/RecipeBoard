@@ -37,7 +37,7 @@
   </dialog>
   <template id="editor"
     ><h2>Add a recipe</h2>
-    <small>Importer v3</small>
+    <small>Importer v4</small>
     <form id="pull">
       <label
         >Recipe URL<input
@@ -48,6 +48,18 @@
       ><button class="green">Import</button>
     </form>
     <p id="status" role="status"></p>
+    <label
+      >Import one recipe from a file
+      <input
+        type="file"
+        id="recipeFile"
+        accept=".html,.htm,.json,text/html,application/json"
+    /></label>
+    <p>
+      For blocked sites, open the recipe and save the page as HTML (⌘S or
+      Ctrl+S). Choose the HTML file here, or use a single Recipe JSON file.
+      Review before saving.
+    </p>
     <details>
       <summary>More import options</summary>
       <p id="fallback" hidden>
@@ -80,5 +92,5 @@
       ><button class="green">Save recipe</button>
     </form></template
   >
-  <script src="app.js?v=3"></script>
+  <script src="app.js?v=4"></script>
 </html>
